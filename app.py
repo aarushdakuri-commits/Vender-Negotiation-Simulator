@@ -1,5 +1,5 @@
 # Streamlit version: serves the same web page and keeps the keys on the server.
-import hmac, json, urllib.request, urllib.error
+import json, urllib.request, urllib.error
 from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
@@ -10,14 +10,6 @@ sim = components.declare_component("sim", path=str(Path(__file__).parent / "fron
 def secret(name, default=""):
     try: return st.secrets.get(name, default)
     except Exception: return default
-
-password = secret("APP_PASSWORD")
-if not st.session_state.get("ok"):
-    typed = st.text_input("Class password", type="password")
-    if password and hmac.compare_digest(typed.encode(), password.encode()):
-        st.session_state.ok = True
-        st.rerun()
-    st.stop()
 
 AI = {"claude": (secret("ANTHROPIC_API_KEY"), secret("CLAUDE_MODEL", "claude-haiku-5-5")),
       "gemini": (secret("GEMINI_API_KEY"), secret("GEMINI_MODEL", "gemini-3.8-flash"))}

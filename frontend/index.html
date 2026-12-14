@@ -81,7 +81,14 @@ select option{background:var(--black)}
 .why,label small{background:#f3ead6;border:1px solid var(--maroon)}
 /* You vs Claude mode */
 #modes{text-align:center;margin-bottom:12px}
-#modes [aria-pressed=true]{background:var(--ivory);color:var(--black)}
+#modes{display:flex;justify-content:center;align-items:center;gap:12px}
+#modes [data-m]{margin:0;padding:0;border:0;background:none;box-shadow:none;color:var(--ink);opacity:.5}
+#modes [aria-pressed=true][data-m]{opacity:1}
+#switch{position:relative;margin:0;padding:0;width:56px;height:32px;border:0;border-radius:32px;background:#7a1030;transition:.25s}
+#switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0007;transition:.25s}
+#switch[aria-checked=true]{background:#4f8a46}
+#switch[aria-checked=true]::after{left:27px}
+input[id$=batna]{width:100%;order:1}
 body:not(.versus) #versus,body.versus main>:not(h1,#modes,#versus,#log,#result){display:none}
 body.versus{--maroon:#40703a;--black:#24170e;--ink:#f6efdc;--ivory:#f3e9cc;--gold:#c9a66b;background:radial-gradient(circle at top,#2f4d28,#24170e 65%) #24170e}
 body.versus section,body.versus #result{background:#3a281a;border:1px solid #f3e9cc55;margin-bottom:12px}
@@ -94,7 +101,7 @@ body.versus .msg.ref{background:#403416}
 <main>
 <h1>Vendor Negotiation Simulator</h1>
 <p class="lead">Set each side's limits, then watch two AIs work out a deal.</p>
-<div id="modes"><button type="button" class="chip" data-m="ai" aria-pressed="true">AI vs AI</button><button type="button" class="chip" data-m="versus" aria-pressed="false">You vs Claude</button></div>
+<div id="modes"><button type="button" data-m="ai" aria-pressed="true">AI vs AI</button><button type="button" id="switch" role="switch" aria-checked="false" aria-label="You vs Claude mode"></button><button type="button" data-m="versus" aria-pressed="false">You vs Claude</button></div>
 <div id="versus">
 <section><label><span>Play as</span><select id="role"><option value="buyer">Buyer</option><option value="supplier">Supplier</option></select></label><button type="button" id="vstart">Start a new deal</button></section>
 <div id="play" hidden><section><p id="mine"></p>
@@ -150,7 +157,7 @@ const opts=o=>Object.keys(o).map(k=>`<option>${k}</option>`).join('');
 for(const [id,s] of Object.entries(SIDES)){
  $('sides').insertAdjacentHTML('beforeend',`<section id="${id}"><div class="role">${s.name}</div><p class="why">${s.why}</p>
  <label><span>Run by</span><select id="${id}-ai">${opts(AIS)}</select></label>
- <label><span>If no deal (BATNA)</span><input id="${id}-batna" placeholder="another quote"><small>A strong backup makes this agent less willing to give in.</small></label>
+ <label><span>If no deal (BATNA)</span><input id="${id}-batna" placeholder="${id==='buyer'?'e.g. Another vendor quotes $48 a unit':'e.g. Another client will pay $43 a unit'}"><small>BATNA means Best Alternative To a Negotiated Agreement: your backup plan if talks fail. A strong one makes this agent less willing to give in.</small></label>
  <label><span>Style</span><select id="${id}-style">${opts(STYLES)}</select></label>
  ${Object.entries(s.fields).map(([k,[t,v,h]])=>`<label><span>${t}</span><input type="number" min="1" id="${id}-${k}" value="${v}"><small>${h}</small></label>`).join('')}</section>`);
 }
@@ -351,12 +358,14 @@ async function claudeTurn(){
  }catch(e){if(game===V)add('ref','Could not reach Claude',e.message)}
  if(game===V)busy(false);
 }
-document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{
+document.querySelectorAll('#modes [data-m]').forEach(b=>b.onclick=()=>{
  if($('go').disabled)return;
  V=null;$('log').textContent='';$('result').hidden=true;$('play').hidden=true;
  document.body.classList.toggle('versus',b.dataset.m==='versus');
- document.querySelectorAll('#modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ document.querySelectorAll('#modes [data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ $('switch').setAttribute('aria-checked',b.dataset.m==='versus');
 });
+$('switch').onclick=()=>document.querySelector('#modes [data-m][aria-pressed=false]').click();
 $('vstart').onclick=()=>{
  const you=$('role').value,ai=you==='buyer'?'supplier':'buyer';
  const C={buyer:{price:rnd(46,56),budget:25000,minQty:400,maxQty:600,days:rnd(21,35)},supplier:{price:rnd(36,44),minQty:300,maxQty:800,days:rnd(10,18)}};

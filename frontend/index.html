@@ -95,13 +95,35 @@ body.versus section,body.versus #result{background:#3a281a;border:1px solid #f3e
 body.versus .msg{background:#2f5130}
 body.versus .msg.supplier{background:#533822}
 body.versus .msg.ref{background:#403416}
+#modes{flex-wrap:wrap}
+#modes [data-info=purpose]{margin-right:auto}
+#modes [data-info=how]{margin-left:auto}
+#banner{position:fixed;z-index:50;left:50%;top:50%;width:min(640px,92vw);padding:28px 32px;transform:translate(-50%,-46%);background:var(--black);border:2px solid var(--ivory);border-top:12px solid var(--maroon);border-radius:20px;box-shadow:0 0 0 100vmax #0009,0 20px 60px #000;opacity:0;visibility:hidden;pointer-events:none;transition:.2s}
+#banner.show{opacity:1;visibility:visible;transform:translate(-50%,-50%)}
+#banner h3{margin:0 0 10px;font:800 30px 'Playfair Display',serif}
+#banner p,#banner li{font:18px/1.6 Lora,serif;margin:6px 0}
+#modes .tab{display:flex;flex-direction:column;align-items:center;gap:5px;margin:0;padding:4px;font-size:14px;font-weight:600;background:none;border:0;box-shadow:none}
+#modes .tab b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--maroon);border:3px solid var(--ivory);font:900 26px/1 Inter,sans-serif;transition:.2s}
+#modes .tab:hover b,#modes .tab:focus b{transform:scale(1.12);box-shadow:0 0 16px #fff4d288}
+/* glow */
+h1{text-shadow:0 0 8px #fff4d2aa,0 0 22px #fff4d266,0 0 42px var(--maroon);animation:titleglow 3s ease-in-out infinite alternate}
+#modes .tab b{box-shadow:0 0 10px #fff4d2aa,0 0 24px var(--maroon);animation:markglow 2.4s ease-in-out infinite alternate}
+@keyframes titleglow{to{text-shadow:0 0 12px #fff4d2,0 0 32px #fff4d288,0 0 60px var(--maroon)}}
+@keyframes markglow{to{box-shadow:0 0 16px #fff4d2,0 0 38px var(--maroon)}}
+@media(prefers-reduced-motion:reduce){h1,#modes .tab b{animation:none!important}}
+h1{-webkit-text-stroke:5px #000;paint-order:stroke fill;text-shadow:0 0 14px #fff4d255;animation:titleglow 3s ease-in-out infinite alternate}
+@keyframes titleglow{to{text-shadow:0 0 22px #fff4d277}}
+#result{line-height:2}
+#result strong{font-size:26px;text-decoration:underline 4px var(--gold);text-underline-offset:6px}
+#result mark{background:var(--ivory);color:#120b0d;border-radius:6px;padding:1px 6px}
+#same{text-align:center;border:2px solid var(--ivory);border-radius:14px;padding:12px 16px;margin:14px 0 0}
 </style>
 </head>
 <body>
 <main>
 <h1>Vendor Negotiation Simulator</h1>
 <p class="lead">Set each side's limits, then watch two AIs work out a deal.</p>
-<div id="modes"><button type="button" data-m="ai" aria-pressed="true">AI vs AI</button><button type="button" id="switch" role="switch" aria-checked="false" aria-label="You vs Claude mode"></button><button type="button" data-m="versus" aria-pressed="false">You vs Claude</button></div>
+<div id="modes"><button type="button" class="tab" data-info="purpose"><b>?</b>Purpose</button><button type="button" data-m="ai" aria-pressed="true">AI vs AI</button><button type="button" id="switch" role="switch" aria-checked="false" aria-label="You vs Claude mode"></button><button type="button" data-m="versus" aria-pressed="false">You vs Claude</button><button type="button" class="tab" data-info="how"><b>?</b>How it works</button></div>
 <div id="versus">
 <section><label><span>Play as</span><select id="role"><option value="buyer">Buyer</option><option value="supplier">Supplier</option></select></label><button type="button" id="vstart">Start a new deal</button></section>
 <div id="play" hidden><section><p id="mine"></p>
@@ -122,6 +144,7 @@ body.versus .msg.ref{background:#403416}
 </section>
 <div id="presets">Try a scenario: <button type="button" class="chip">Easy deal</button><button type="button" class="chip">Tight squeeze</button><button type="button" class="chip">Impossible</button></div>
 <div class="cols" id="sides" style="margin-top:14px"></div>
+<p id="same" role="status" hidden></p>
 <button id="go">Start negotiation</button>
 <h2>The deal zone</h2><p class="why">Green is where both can agree on price. The rose line is the Buyer's latest offer; the ivory line is the Supplier's. Agents never see this.</p>
 <div id="bar" title="Price line: shaded area is where a deal is possible"></div>
@@ -129,6 +152,7 @@ body.versus .msg.ref{background:#403416}
 <div id="log" aria-live="polite"></div>
 <div id="result" hidden></div>
 </main>
+<div id="banner" role="tooltip"></div>
 <script>
 /* Talk to Streamlit when framed by it, otherwise to server.js */
 const ST=window.parent!==window,waiting={};let onStatus;
@@ -189,6 +213,11 @@ async function ask(ai,system,user){
  try{return JSON.parse(d.text.slice(d.text.indexOf('{'),d.text.lastIndexOf('}')+1))}catch{return {}}
 }
 
+/* Highlight the important parts of the closing result */
+function mark(text){
+ $('result').innerHTML=text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/(Deal:|No deal|Deadlock|walked away|Turn limit reached)|\$[\d,]+(?:\.\d+)?|\d+ (?:more )?(?:units|days)|\d+%/g,(m,head)=>head?`<strong>${m}</strong>`:`<mark>${m}</mark>`);
+}
+
 /* The referee: code, not the AI, enforces the limits */
 function problems(id,c,o){
  if(![o.price,o.quantity,o.days].every(n=>Number.isFinite(n)&&n>0)) return ['reply must be the JSON format with positive numbers'];
@@ -243,7 +272,7 @@ async function run(){
   C[id].batna=$(id+'-batna').value.trim();ai[id]=$(id+'-ai').value;style[id]=$(id+'-style').value;
  }
  $('log').textContent='';$('result').hidden=true;drawBar(C,{});
- const end=text=>{$('result').textContent=text;$('result').hidden=false;lit(4)};
+ const end=text=>{mark(text);$('result').hidden=false;lit(4)};
  let turn=Math.random()<.5?'buyer':'supplier',stale=0,rescued=false,hint=0;
  const last={},history=[];
  for(let i=1;i<=16;i++){
@@ -314,6 +343,8 @@ function lit(n){
 function refresh(){
  const C=cfg(),gap=C.supplier.price-C.buyer.price;
  drawBar(C,{});
+ $('same').hidden=gap!==0;
+ if(!gap){const v=why(C,{});$('same').textContent=`Both price limits are $${C.buyer.price}. `+(v.startsWith('No deal')?v:'A deal is still possible, but only at exactly that price, so neither side comes out ahead on price. Quantity and delivery still have to fit. The agents can\'t see each other\'s limits, so they may stall just short and miss it.')}
  $('zone').textContent=gap<=0?`Price deal zone: $${C.supplier.price} to $${C.buyer.price}`:`No price overlap: $${gap.toFixed(2)} apart`;
  lit(step);
 }
@@ -332,7 +363,7 @@ const say2=o=>`${o.quantity} units at $${o.price}, delivered in ${o.days} days`;
 const limits=id=>Object.entries(SIDES[id].fields).map(([k,[t]])=>`${t}: ${V.C[id][k]}`).join(', ');
 const busy=x=>document.querySelectorAll('#play button').forEach(b=>b.disabled=x);
 function finish(text){
- $('result').textContent=`${text} Claude's secret limits were ${limits(V.ai)}.`;
+ mark(`${text} Claude's secret limits were ${limits(V.ai)}.`);
  $('result').hidden=false;$('play').hidden=true;V=null;
 }
 async function claudeTurn(){
@@ -392,6 +423,21 @@ $('accept').onclick=()=>{
  finish(`Deal: ${say2(V.bots)}.`);
 };
 $('walk').onclick=()=>finish('You walked away.');
+
+/* Purpose and How it works banners */
+const INFO={
+ ai:{purpose:['Why this exists','<p>Businesses are starting to let AI agents negotiate for them. This project tests how well two agents do it: do they reach fair deals, give in too easily or fall for tricks?</p>'],
+  how:['How AI vs AI works','<ol><li>Set each side\'s limits or pick a scenario.</li><li>Press Start. The two agents trade offers on price, units and delivery.</li><li>A referee written in code blocks any offer that breaks a limit.</li><li>You get a deal, or the reason there isn\'t one.</li></ol>']},
+ versus:{purpose:['Why try it yourself','<p>Bargaining against Claude shows how an AI agent holds its ground, and whether a person can talk it into a better deal.</p>'],
+  how:['How You vs Claude works','<ol><li>Pick Buyer or Supplier and start a new deal.</li><li>You and Claude each get secret limits.</li><li>Send up to 8 offers, accept Claude\'s offer or walk away.</li><li>At the end, Claude\'s limits are revealed.</li></ol>']}
+};
+if(ST){$('banner').style.top='380px';document.body.style.minHeight='700px'}
+document.querySelectorAll('#modes [data-info]').forEach(b=>{
+ const show=()=>{const [title,body]=INFO[document.body.classList.contains('versus')?'versus':'ai'][b.dataset.info];$('banner').innerHTML=`<h3>${title}</h3>${body}`;$('banner').classList.add('show')};
+ const hide=()=>$('banner').classList.remove('show');
+ b.onmouseenter=b.onfocus=b.onclick=show;
+ b.onmouseleave=b.onblur=hide;
+});
 </script>
 </body>
 </html>
